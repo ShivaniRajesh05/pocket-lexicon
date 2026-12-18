@@ -1,0 +1,13 @@
+{
+  "name": "pocket-lexicon",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline pocket dictionary with page-flip UI",
+  "scripts": { "sync": "cap sync android", "open": "cap open android" },
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/cli": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor-community/text-to-speech": "^8.0.2"
+  }
+}

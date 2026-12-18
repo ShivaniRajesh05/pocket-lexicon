@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Pocket Lexicon</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<style>
+:root{--bg:#e9dfcc;--page:#fbf6e9;--ink:#2b2118;--mute:#7a6a58;--acc:#8a2b1f;--line:#d8c9aa;--sh:rgba(60,40,10,.28);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif;display:flex;flex-direction:column;max-width:560px;margin:0 auto;overflow:hidden;-webkit-tap-highlight-color:transparent}
+header{display:flex;gap:8px;padding:12px 12px 6px;align-items:center}
+input,textarea{font:inherit;color:var(--ink);background:var(--page);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;box-sizing:border-box;font-size:16px}
+button{font:inherit;color:var(--ink);background:var(--page);border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:15px}
+button:active{transform:scale(.95)}
+.ic{flex:none;min-width:42px}
+#az{display:flex;gap:4px;overflow-x:auto;padding:4px 12px 8px;scrollbar-width:none}
+#az button{padding:5px 9px;font-size:13px;flex:none}
+#az button.on{background:var(--acc);color:var(--page);border-color:var(--acc)}
+main{flex:1;min-height:0;padding:6px 14px 8px;perspective:1000px;display:flex}
+#pg{flex:1;background:var(--page);border-radius:6px 14px 14px 6px;border-left:6px solid var(--acc);box-shadow:0 8px 22px var(--sh),inset 18px 0 22px -20px var(--sh);padding:22px 20px;overflow-y:auto;position:relative}
+#pg.oN{transform-origin:left center;animation:oN .21s ease-in forwards}
+#pg.oP{transform-origin:right center;animation:oP .21s ease-in forwards}
+#pg.in{animation:inn .3s ease-out}
+@keyframes oN{to{transform:rotateY(-85deg);opacity:.15}}
+@keyframes oP{to{transform:rotateY(85deg);opacity:.15}}
+@keyframes inn{from{opacity:0;transform:translateY(10px)}}
+h1{font-size:2.2rem;margin:0 0 2px;color:var(--acc);word-break:break-word}
+.ipa{color:var(--mute);font-size:1.1rem;font-family:"Segoe UI",Arial,sans-serif}
+.pos{font-style:italic;color:var(--mute);margin:14px 0 2px}
+.def{font-size:1.15rem;line-height:1.5;margin:0 0 6px}
+.ex{border-left:3px solid var(--line);padding-left:12px;color:var(--mute);font-style:italic;line-height:1.5;margin:4px 0 8px}
+.row{display:flex;gap:8px;margin:12px 0}
+.num{margin-top:18px;font-size:.8rem;color:var(--mute);text-align:right}
+.res{display:block;width:100%;text-align:left;margin:0 0 8px}
+.res small{color:var(--mute);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav{display:flex;gap:10px;align-items:center;padding:4px 14px 14px}
+nav button{flex:1;padding:13px}
+label{display:block;margin:10px 0 4px;color:var(--mute);font-size:.9rem}
+.del{background:none;border:none;color:var(--acc);text-decoration:underline;padding:0;font-size:.85rem}
+.th{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 8px;text-align:left}
+.sw{display:flex;border-radius:6px;overflow:hidden;border:1px solid var(--line);flex:none}.sw i{width:18px;height:26px;display:block}
+.th.cur{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cols label{margin:0}.cols input[type=color]{height:42px;padding:2px}
+input[type=range]{padding:0;accent-color:var(--acc)}h2{margin:22px 0 8px;font-size:1.1rem;color:var(--acc)}
+</style></head><body>
+<header>
+<input id="q" type="search" placeholder="Look up a word…" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Search">
+<button class="ic" id="snd" aria-label="Toggle sound">🔊</button>
+<button class="ic" id="set" aria-label="Settings">⚙</button>
+<button class="ic" id="add" aria-label="Add word">＋</button>
+</header>
+<div id="az"></div>
+<main><section id="pg"><p class="def">Opening the dictionary…</p></section></main>
+<nav><button id="pv">◀ Prev</button><button id="nx">Next ▶</button></nav>
+<script>
+let R=[],K=[],custom=new Set(),CU=[],idx=0,busy=false,on=true,mode='entry';
+try{CU=JSON.parse(localStorage.getItem('pl_custom')||'[]')}catch(e){}
+const $=s=>document.querySelector(s),pg=$('#pg'),q=$('#q');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const key=l=>l.slice(0,l.indexOf('\t')).toLowerCase();
+function lb(t){let a=0,b=K.length;while(a<b){const m=(a+b)>>1;if(K[m]<t)a=m+1;else b=m}return a}
+function lineOf(c){return `${c.w}\t${c.i||''}\t${c.p||'note'}|${c.d}|${c.e||''}`}
+async function load(){
+ const txt=await (await fetch('dict.txt')).text();
+ R=txt.split('\n');
+ CU.forEach(c=>{R.push(lineOf(c));custom.add(c.w)});
+ if(CU.length)R.sort((a,b)=>{const x=key(a),y=key(b);return x<y?-1:x>y?1:0});
+ K=R.map(key);
+ const az=$('#az');for(let k=97;k<123;k++){const ch=String.fromCharCode(k),b=document.createElement('button');b.textContent=ch.toUpperCase();b.dataset.l=ch;b.onclick=()=>{snd('tab');q.value='';const j=lb(ch);go(j,j>=idx?1:-1)};az.appendChild(b)}
+ idx=lb('serendipity');entry()}
+const THEMES=[
+{n:"Classic Paper",bg:"#e9dfcc",page:"#fbf6e9",ink:"#2b2118",acc:"#8a2b1f"},
+{n:"Night Study",bg:"#1b1612",page:"#2a231c",ink:"#efe4d0",acc:"#e0806e"},
+{n:"Sepia",bg:"#cdb78f",page:"#ecdcb8",ink:"#3b2a14",acc:"#7a4a12"},
+{n:"Forest",bg:"#cfdcc8",page:"#f1f6ec",ink:"#1f3320",acc:"#2f6b3a"},
+{n:"Ocean",bg:"#c6d8e6",page:"#f1f7fb",ink:"#14293b",acc:"#1b6aa5"},
+{n:"Rose",bg:"#ecd3d8",page:"#fcf1f3",ink:"#3a1f26",acc:"#b0344f"},
+{n:"AMOLED Black",bg:"#000000",page:"#0d0d0d",ink:"#e8e8e8",acc:"#ffb454"}];
+let S={t:"Classic Paper",on:true,vol:.7,ct:[]};
+try{Object.assign(S,JSON.parse(localStorage.getItem('pl_set')||'{}'))}catch(e){}
+if(!localStorage.getItem('pl_set')&&matchMedia('(prefers-color-scheme:dark)').matches)S.t="Night Study";
+on=S.on;
+const saveS=()=>{try{localStorage.setItem('pl_set',JSON.stringify(S))}catch(e){}};
+const allT=()=>THEMES.concat(S.ct);
+const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>'#'+hx(a).map((v,i)=>Math.round(v*(1-t)+hx(b)[i]*t).toString(16).padStart(2,'0')).join('');
+function applyTheme(n){const t=allT().find(x=>x.n===n)||THEMES[0];S.t=t.n;const st=document.documentElement.style;
+ st.setProperty('--bg',t.bg);st.setProperty('--page',t.page);st.setProperty('--ink',t.ink);st.setProperty('--acc',t.acc);
+ st.setProperty('--mute',mix(t.ink,t.page,.45));st.setProperty('--line',mix(t.page,t.ink,.16));st.setProperty('--sh','rgba(0,0,0,.35)');
+ const dark=hx(t.page).reduce((a,b)=>a+b)<380;st.colorScheme=dark?'dark':'light';saveS()}
+applyTheme(S.t);
+let AC;
+const FX={tap:[[620,.07,'sine',.14]],key:[[1100,.025,'square',.035]],tab:[[500,.05,'triangle',.16],[740,.07,'triangle',.16]],
+ pick:[[660,.06,'sine',.16],[990,.09,'sine',.16]],hear:[[784,.1,'sine',.18],[1047,.16,'sine',.18]],slow:[[523,.12,'sine',.18],[392,.2,'sine',.18]],
+ save:[[523,.08,'triangle',.18],[659,.08,'triangle',.18],[784,.08,'triangle',.18],[1047,.18,'triangle',.18]],
+ del:[[440,.09,'sawtooth',.07],[330,.09,'sawtooth',.07],[220,.16,'sawtooth',.07]],
+ theme:[[880,.05,'sine',.15],[1175,.05,'sine',.15],[1568,.1,'sine',.15]],err:[[180,.2,'sawtooth',.07]],
+ on:[[600,.06,'sine',.15],[900,.09,'sine',.15]],off:[[900,.06,'sine',.15],[600,.09,'sine',.15]]};
+function snd(t,force){if(!on&&!force)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const a=AC,n=a.currentTime,V=S.vol;
+ if(t==='flip'||t==='open'){const d=t==='flip'?.22:.14,len=a.sampleRate*d,buf=a.createBuffer(1,len,a.sampleRate),c=buf.getChannelData(0);
+  for(let i=0;i<len;i++)c[i]=(Math.random()*2-1)*Math.pow(1-i/len,2)*(.4+.6*Math.sin(i/len*Math.PI));
+  const o=a.createBufferSource();o.buffer=buf;const f=a.createBiquadFilter();f.type='bandpass';f.Q.value=.8;
+  f.frequency.setValueAtTime(t==='flip'?1200:2400,n);f.frequency.exponentialRampToValueAtTime(t==='flip'?5200:900,n+d);
+  const g=a.createGain();g.gain.value=.5*V;o.connect(f);f.connect(g);g.connect(a.destination);o.start();return}
+ let at=n;(FX[t]||FX.tap).forEach(([fr,d,ty,gn])=>{const o=a.createOscillator(),g=a.createGain();o.type=ty;o.frequency.value=fr;
+  g.gain.setValueAtTime(gn*V,at);g.gain.exponentialRampToValueAtTime(.0008,at+d);o.connect(g);g.connect(a.destination);o.start(at);o.stop(at+d+.02);at+=d*.85})}catch(e){}}
+function say(w,r){const P=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TextToSpeech;
+ if(P){P.stop().catch(()=>{}).then(()=>P.speak({text:w,lang:'en-US',rate:r,pitch:1,volume:1,category:'ambient'})).catch(()=>{});return}
+ if('speechSynthesis' in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(w);u.lang='en-US';u.rate=r;speechSynthesis.speak(u)}}
+function parse(l){const p=l.split('\t');return{w:p[0],i:p[1],s:(p[2]||'').split('~').map(x=>x.split('|'))}}
+function entry(){mode='entry';const x=parse(R[idx]);
+ pg.innerHTML=`<h1>${esc(x.w)}</h1><div class="ipa">${esc(x.i||'')}</div>
+ <div class="row"><button id="s1">🔊 Hear it</button><button id="s2">🐢 Slow</button></div>`+
+ x.s.map((s,n)=>`<div class="pos">${n+1}. ${esc(s[0]||'')}</div><p class="def">${esc(s[1]||'')}</p>${s[2]?`<div class="ex">“${esc(s[2])}”</div>`:''}`).join('')+
+ `${custom.has(x.w)?'<p><button class="del" id="dl">Remove my word</button></p>':''}<div class="num">Page ${(idx+1).toLocaleString()} of ${R.length.toLocaleString()}</div>`;
+ $('#s1').onclick=()=>{snd('hear');say(x.w,1)};$('#s2').onclick=()=>{snd('slow');say(x.w,.5)};
+ const dl=$('#dl');if(dl)dl.onclick=()=>{snd('del');CU=CU.filter(c=>c.w!==x.w);custom.delete(x.w);save();R.splice(idx,1);K.splice(idx,1);idx=Math.min(idx,R.length-1);entry()};
+ const f=K[idx][0];document.querySelectorAll('#az button').forEach(b=>b.classList.toggle('on',b.dataset.l===f));pg.scrollTop=0}
+function go(i,dir){if(busy||!R.length)return;i=(i+R.length)%R.length;busy=true;snd('flip');
+ pg.className=dir>0?'oN':'oP';
+ setTimeout(()=>{idx=i;entry();pg.className='in';busy=false},200)}
+function results(t){mode='results';const m=[];let i=lb(t);
+ for(;i<K.length&&K[i].startsWith(t)&&m.length<40;i++)m.push(i);
+ if(m.length<40)for(let j=0;j<K.length&&m.length<60;j++)if(!K[j].startsWith(t)&&K[j].includes(t))m.push(j);
+ if(!m.length)snd('err');pg.innerHTML=m.length?m.map(j=>{const x=parse(R[j]),s=x.s[0]||[];return `<button class="res" data-i="${j}"><b>${esc(x.w)}</b> <small>${esc(s[0]||'')} · ${esc(s[1]||'')}</small></button>`}).join(''):`<p class="def">No page found for “${esc(t)}”.</p><button id="ad2">Add it to my dictionary</button>`;
+ pg.querySelectorAll('.res').forEach(b=>b.onclick=()=>{snd('pick');q.value='';const j=+b.dataset.i;go(j,j>=idx?1:-1)});
+ const a=$('#ad2');if(a)a.onclick=()=>{snd('open');form(t)}}
+function form(w){mode='form';pg.innerHTML=`<h1 style="font-size:1.6rem">New word</h1>
+ <label>Word</label><input id="fw" value="${esc(w||'')}"><label>Pronunciation (optional)</label><input id="fi" placeholder="/…/">
+ <label>Part of speech</label><input id="fp" placeholder="noun, verb…"><label>Meaning</label><textarea id="fd" rows="3"></textarea>
+ <label>Example (optional)</label><input id="fe"><div class="row"><button id="fs">Save</button><button id="fc">Cancel</button></div>`;
+ $('#fc').onclick=()=>{snd('tap');entry()};
+ $('#fs').onclick=()=>{const w=$('#fw').value.trim(),d=$('#fd').value.trim();if(!w||!d){snd('err');return}
+  const c={w,i:$('#fi').value.trim(),p:$('#fp').value.trim(),d,e:$('#fe').value.trim()};
+  CU=CU.filter(z=>z.w!==w);CU.push(c);custom.add(w);save();
+  const k=w.toLowerCase();let j=lb(k);
+  if(K[j]===k&&custom.has(w)&&R[j].startsWith(w+'\t')){R[j]=lineOf(c)}else{R.splice(j,0,lineOf(c));K.splice(j,0,k)}
+  idx=j;q.value='';snd('save');entry()}}
+function save(){try{localStorage.setItem('pl_custom',JSON.stringify(CU))}catch(e){}}
+q.oninput=()=>{if(!R.length)return;snd('key');const t=q.value.trim().toLowerCase();t?results(t):entry()};
+q.onkeydown=e=>{if(e.key==='Enter'){const t=q.value.trim().toLowerCase(),i=lb(t);if(K[i]===t){q.value='';q.blur();go(i,i>=idx?1:-1)}else snd('err')}};
+$('#nx').onclick=()=>{q.value='';go(idx+1,1)};$('#pv').onclick=()=>{q.value='';go(idx-1,-1)};
+$('#add').onclick=()=>{snd('open');form(q.value.trim())};
+const syncSnd=()=>{$('#snd').textContent=on?'🔊':'🔇'};syncSnd();
+$('#snd').onclick=()=>{on=!on;S.on=on;saveS();syncSnd();snd(on?'on':'off',true);if(mode==='settings')settings()};
+$('#set').onclick=()=>{snd('open');settings()};
+function settings(){mode='settings';const T=allT();
+ pg.innerHTML=`<h1 style="font-size:1.6rem">Settings</h1><h2>Themes</h2>`+T.map((t,i)=>`<button class="th${t.n===S.t?' cur':''}" data-n="${esc(t.n)}"><span class="sw"><i style="background:${t.bg}"></i><i style="background:${t.page}"></i><i style="background:${t.ink}"></i><i style="background:${t.acc}"></i></span>${esc(t.n)}${i>=THEMES.length?' <span class="del" data-d="'+esc(t.n)+'" style="margin-left:auto">remove</span>':''}</button>`).join('')+
+ `<h2>Create a theme</h2><label>Name</label><input id="tn" placeholder="My theme">
+ <div class="cols"><label>Background<input type="color" id="c1" value="#dfe6ee"></label><label>Page<input type="color" id="c2" value="#f7f9fc"></label>
+ <label>Text<input type="color" id="c3" value="#1c2530"></label><label>Accent<input type="color" id="c4" value="#3a6ea5"></label></div>
+ <div class="row"><button id="tp">Preview</button><button id="ts">Save theme</button></div>
+ <h2>Sound</h2><div class="row"><button id="tg">${on?'🔊 Sound on':'🔇 Sound off'}</button></div><label>Volume</label><input type="range" id="vl" min="0" max="1" step=".05" value="${S.vol}">
+ <div class="row"><button id="bk">Done</button></div>`;
+ pg.querySelectorAll('.th').forEach(b=>b.onclick=e=>{const d=e.target.dataset.d;
+  if(d){S.ct=S.ct.filter(x=>x.n!==d);if(S.t===d)applyTheme(THEMES[0]);snd('del');saveS();settings();return}
+  applyTheme(b.dataset.n);snd('theme');settings()});
+ const cur=()=>({n:($('#tn').value.trim()||'My theme'),bg:$('#c1').value,page:$('#c2').value,ink:$('#c3').value,acc:$('#c4').value});
+ const prev=()=>{const t=cur(),st=document.documentElement.style;st.setProperty('--bg',t.bg);st.setProperty('--page',t.page);st.setProperty('--ink',t.ink);st.setProperty('--acc',t.acc);st.setProperty('--mute',mix(t.ink,t.page,.45));st.setProperty('--line',mix(t.page,t.ink,.16))};
+ ['c1','c2','c3','c4'].forEach(id=>$('#'+id).oninput=prev);
+ $('#tp').onclick=()=>{snd('theme');prev()};
+ $('#ts').onclick=()=>{const t=cur();if(THEMES.some(x=>x.n===t.n)){snd('err');return}
+  S.ct=S.ct.filter(x=>x.n!==t.n);S.ct.push(t);applyTheme(t.n);snd('save');settings()};
+ $('#tg').onclick=()=>{on=!on;S.on=on;saveS();syncSnd();snd(on?'on':'off',true);settings()};
+ $('#vl').oninput=e=>{S.vol=+e.target.value;saveS()};$('#vl').onchange=()=>snd('tap');
+ $('#bk').onclick=()=>{snd('tap');applyTheme(S.t);entry()}}
+let sx=0;pg.addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});
+pg.addEventListener('touchend',e=>{if(mode!=='entry')return;const d=e.changedTouches[0].clientX-sx;if(Math.abs(d)>60)go(idx+(d<0?1:-1),d<0?1:-1)});
+load().catch(e=>{pg.innerHTML='<p class="def">Could not load dictionary data.</p>'});
+</script></body></html>

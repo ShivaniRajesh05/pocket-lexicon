@@ -1,0 +1,6 @@
+{
+  "appId": "com.pocketlexicon.app",
+  "appName": "Pocket Lexicon",
+  "webDir": "www",
+  "android": { "backgroundColor": "#e9dfcc" }
+}
